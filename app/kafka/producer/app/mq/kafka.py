@@ -29,6 +29,7 @@ async def init_producer() -> None:
     _producer = AIOKafkaProducer(
         bootstrap_servers=settings.kafka_bootstrap_servers,
         value_serializer=lambda v: json.dumps(v).encode("utf-8"),
+        security_protocol='SASL_SSL',
         sasl_mechanism="OAUTHBEARER",
         sasl_oauth_token_provider=MSKTokenProvider(settings.aws_region),
         ssl_context=ssl.create_default_context(),

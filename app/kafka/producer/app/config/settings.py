@@ -19,10 +19,6 @@ class KafkaSettings(BaseModel):
     client_id: str = "iot-mgnt-telemetry"
     topic: str = "telemetry"
 
-    # topic names
-    topic_telemetry_ingest: str = "telemetry_ingest"
-    topic_telemetry_dlq: str = "telemetry_dlq"
-
 
 # ==============================
 # Application Settings
