@@ -24,6 +24,25 @@ variable "vpc_cidr" {
   default = "10.0.0.0/16"
 }
 
+variable "vpc_subnet" {
+  type = map(
+    object({
+      az   = string
+      cidr = string
+    })
+  )
+  default = {
+    "subnet-a" = {
+      az   = "ca-central-1a"
+      cidr = "10.0.1.0/24"
+    }
+    "subnet-b" = {
+      az   = "ca-central-1b"
+      cidr = "10.0.2.0/24"
+    }
+  }
+}
+
 # ##############################
 # AWS MSK
 # ##############################
