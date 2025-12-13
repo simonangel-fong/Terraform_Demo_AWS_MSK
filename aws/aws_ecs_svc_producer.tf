@@ -64,10 +64,10 @@ data "aws_iam_policy_document" "producer_msk" {
       "kafka-cluster:DescribeClusterDynamicConfiguration",
     ]
     resources = [
-      aws_msk_cluster.kafka.arn
+      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/${aws_msk_cluster.kafka.cluster_name}/*"
     ]
   }
-
+  # Topic permissions (produce)
   statement {
     sid    = "KafkaTopicAccess"
     effect = "Allow"
@@ -75,22 +75,9 @@ data "aws_iam_policy_document" "producer_msk" {
       "kafka-cluster:DescribeTopic",
       "kafka-cluster:DescribeTopicDynamicConfiguration",
       "kafka-cluster:WriteData",
-      "kafka-cluster:ReadData",
     ]
     resources = [
-      "${aws_msk_cluster.kafka.arn}/*"
-    ]
-  }
-
-  statement {
-    sid    = "KafkaGroupAccess"
-    effect = "Allow"
-    actions = [
-      "kafka-cluster:DescribeGroup",
-      "kafka-cluster:AlterGroup",
-    ]
-    resources = [
-      "${aws_msk_cluster.kafka.arn}/*"
+      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:topic/${aws_msk_cluster.kafka.cluster_name}/*/telemetry"
     ]
   }
 }
@@ -188,4 +175,15 @@ resource "aws_ecs_service" "ecs_svc_producer" {
   depends_on = [
     aws_cloudwatch_log_group.log_group_producer,
   ]
+}
+
+
+resource "aws_security_group_rule" "producer_to_msk" {
+  type                     = "ingress"
+  security_group_id        = aws_security_group.kafka.id
+  from_port                = 9098
+  to_port                  = 9098
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.producer.id
+  description              = "Allow ECS producer to reach MSK SASL/IAM"
 }

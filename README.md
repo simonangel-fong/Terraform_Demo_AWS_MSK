@@ -31,4 +31,13 @@ docker build -t producer app/kafka/producer
 docker tag producer 099139718958.dkr.ecr.ca-central-1.amazonaws.com/tf-demo-msk:producer
 # push to docker
 docker push 099139718958.dkr.ecr.ca-central-1.amazonaws.com/tf-demo-msk:producer
+
+
+
+# Push
+docker build -t init app/kafka/init
+# tag
+docker tag init 099139718958.dkr.ecr.ca-central-1.amazonaws.com/tf-demo-msk:init
+# push to docker
+docker push 099139718958.dkr.ecr.ca-central-1.amazonaws.com/tf-demo-msk:init
 ```

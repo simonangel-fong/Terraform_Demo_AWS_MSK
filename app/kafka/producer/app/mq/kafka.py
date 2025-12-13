@@ -15,7 +15,7 @@ class MSKTokenProvider(AbstractTokenProvider):
     def __init__(self, aws_region: str):
         self.aws_region = aws_region
 
-    def token(self):
+    async def token(self) -> str:
         token, _ = MSKAuthTokenProvider.generate_auth_token(self.aws_region)
         return token
 
@@ -26,7 +26,7 @@ async def init_producer() -> None:
     if _producer is not None:
         return
 
-    _producer = AIOKafkaProducer(
+    producer = AIOKafkaProducer(
         bootstrap_servers=settings.kafka_bootstrap_servers,
         value_serializer=lambda v: json.dumps(v).encode("utf-8"),
         security_protocol='SASL_SSL',
@@ -34,7 +34,12 @@ async def init_producer() -> None:
         sasl_oauth_token_provider=MSKTokenProvider(settings.aws_region),
         ssl_context=ssl.create_default_context(),
     )
-    await _producer.start()
+    try:
+        await producer.start()
+    except Exception:
+        await producer.stop()
+        raise
+    _producer = producer
 
 
 async def close_producer() -> None:
@@ -46,6 +51,8 @@ async def close_producer() -> None:
 
 
 def get_producer() -> AIOKafkaProducer:
+    global _producer
+    
     if _producer is None:
         raise RuntimeError(
             "Kafka producer not initialized. "
