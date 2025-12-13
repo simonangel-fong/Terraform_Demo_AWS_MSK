@@ -47,7 +47,6 @@ resource "aws_security_group" "kafka" {
   }
 }
 
-
 # ##############################
 # MSK Configuration
 # ##############################
@@ -126,6 +125,6 @@ resource "aws_msk_cluster" "kafka" {
   }
 }
 
-output "kafka_url" {
-  value = aws_msk_cluster.kafka.bootstrap_brokers_sasl_iam
-}
+# output "kafka_url" {
+#   value = aws_msk_cluster.kafka.bootstrap_brokers_sasl_iam
+# }

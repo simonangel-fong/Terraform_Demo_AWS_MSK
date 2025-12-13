@@ -6,55 +6,34 @@
 locals {
   svc_consumer_log_group_name = "/ecs/task/${var.project}-${var.env}-consumer"
   ecr_consumer                = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com/${var.project}:consumer"
-
-  # consumer group name
-  consumer_group_id = "telemetry-consumer"
+  consumer_group_id           = "telemetry-consumer" # consumer group name
 }
 
 # #################################
-# CloudWatch: log group
+# IAM: Task Execution Role
 # #################################
-resource "aws_cloudwatch_log_group" "log_group_consumer" {
-  name              = local.svc_consumer_log_group_name
-  retention_in_days = 7
-  kms_key_id        = aws_kms_key.cloudwatch_log.arn
-
-  tags = {
-    Name = "${var.project}-${var.env}-log-group-consumer"
-  }
-}
-
-# #################################
-# IAM: ECS Task Execution Role
-# #################################
-resource "aws_iam_role" "ecs_task_execution_role_consumer" {
+resource "aws_iam_role" "consumer_task_execution_role" {
   name               = "${var.project}-${var.env}-task-execution-role-consumer"
   assume_role_policy = data.aws_iam_policy_document.assume_role_ecs.json
-
-  tags = {
-    Project = var.project
-    Role    = "ecs-task-execution-role-consumer"
-  }
 }
 
+# policy attachment: exec role
 resource "aws_iam_role_policy_attachment" "ecs_task_execution_role_policy_consumer" {
-  role       = aws_iam_role.ecs_task_execution_role_consumer.name
+  role       = aws_iam_role.consumer_task_execution_role.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
 # #################################
-# IAM: ECS Task Role
+# IAM: Task Role
 # #################################
-resource "aws_iam_role" "ecs_task_role_consumer" {
+resource "aws_iam_role" "consumer_task_role" {
   name               = "${var.project}-${var.env}-task-role-consumer"
   assume_role_policy = data.aws_iam_policy_document.assume_role_ecs.json
 }
 
-# #################################
-# IAM: ECS with MSK (Consumer)
-# #################################
+# policy attachment: consumer with msk
 data "aws_iam_policy_document" "consumer_msk" {
-  # Cluster connect/describe
+  # cluster
   statement {
     sid    = "KafkaClusterConnectAndDescribe"
     effect = "Allow"
@@ -64,11 +43,11 @@ data "aws_iam_policy_document" "consumer_msk" {
       "kafka-cluster:DescribeClusterDynamicConfiguration",
     ]
     resources = [
-      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/${aws_msk_cluster.kafka.cluster_name}/*"
+      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:cluster/${aws_msk_cluster.kafka.cluster_name}/${aws_msk_cluster.kafka.cluster_uuid}"
     ]
   }
 
-  # Topic permissions (consume)
+  # topic
   statement {
     sid    = "KafkaTopicReadTelemetry"
     effect = "Allow"
@@ -78,11 +57,11 @@ data "aws_iam_policy_document" "consumer_msk" {
       "kafka-cluster:ReadData",
     ]
     resources = [
-      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:topic/${aws_msk_cluster.kafka.cluster_name}/*/telemetry"
+      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:topic/${aws_msk_cluster.kafka.cluster_name}/${aws_msk_cluster.kafka.cluster_uuid}/telemetry"
     ]
   }
 
-  # Consumer group permissions (required for group_id based consumers)
+  # Group
   statement {
     sid    = "KafkaConsumerGroupAccess"
     effect = "Allow"
@@ -91,35 +70,11 @@ data "aws_iam_policy_document" "consumer_msk" {
       "kafka-cluster:AlterGroup",
     ]
     resources = [
-      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:group/${aws_msk_cluster.kafka.cluster_name}/*/${local.consumer_group_id}"
-    ]
-  }
-
-  statement {
-    sid    = "KafkaOffsetsTopicWrite"
-    effect = "Allow"
-    actions = [
-      "kafka-cluster:WriteData",
-    ]
-    resources = [
-      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:topic/${aws_msk_cluster.kafka.cluster_name}/*/__consumer_offsets"
-    ]
-  }
-
-
-  statement {
-    sid    = "KafkaOffsetsTopicAccess"
-    effect = "Allow"
-    actions = [
-      "kafka-cluster:DescribeTopic",
-      "kafka-cluster:ReadData",
-      "kafka-cluster:DescribeTopicDynamicConfiguration",
-    ]
-    resources = [
-      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:topic/${aws_msk_cluster.kafka.cluster_name}/*/__consumer_offsets"
+      "arn:aws:kafka:${var.aws_region}:${data.aws_caller_identity.current.account_id}:group/${aws_msk_cluster.kafka.cluster_name}/${aws_msk_cluster.kafka.cluster_uuid}/${local.consumer_group_id}"
     ]
   }
 }
+
 
 resource "aws_iam_policy" "consumer_msk" {
   name   = "${var.project}-${var.env}-consumer-msk"
@@ -127,12 +82,12 @@ resource "aws_iam_policy" "consumer_msk" {
 }
 
 resource "aws_iam_role_policy_attachment" "consumer_msk" {
-  role       = aws_iam_role.ecs_task_role_consumer.name
+  role       = aws_iam_role.consumer_task_role.name
   policy_arn = aws_iam_policy.consumer_msk.arn
 }
 
 # ##############################
-# Security Group (Consumer)
+# Security Group
 # ##############################
 resource "aws_security_group" "consumer" {
   name        = "${var.project}-${var.env}-sg-consumer"
@@ -152,8 +107,31 @@ resource "aws_security_group" "consumer" {
   }
 }
 
+resource "aws_security_group_rule" "consumer_to_msk" {
+  type                     = "ingress"
+  security_group_id        = aws_security_group.kafka.id
+  from_port                = 9098
+  to_port                  = 9098
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.consumer.id
+  description              = "Allow ECS consumer to reach MSK SASL/IAM"
+}
+
 # #################################
-# ECS: Task Definition (Consumer)
+# CloudWatch: log group
+# #################################
+resource "aws_cloudwatch_log_group" "log_group_consumer" {
+  name              = local.svc_consumer_log_group_name
+  retention_in_days = 7
+  kms_key_id        = aws_kms_key.cloudwatch_log.arn
+
+  tags = {
+    Name = "${var.project}-${var.env}-log-group-consumer"
+  }
+}
+
+# #################################
+# ECS: Task Definition
 # #################################
 resource "aws_ecs_task_definition" "ecs_task_consumer" {
   family                   = "${var.project}-${var.env}-task-consumer"
@@ -162,19 +140,20 @@ resource "aws_ecs_task_definition" "ecs_task_consumer" {
   cpu                      = 512
   memory                   = 1024
 
-  execution_role_arn = aws_iam_role.ecs_task_execution_role_consumer.arn
-  task_role_arn      = aws_iam_role.ecs_task_role_consumer.arn
+  execution_role_arn = aws_iam_role.consumer_task_execution_role.arn
+  task_role_arn      = aws_iam_role.consumer_task_role.arn
 
   container_definitions = templatefile("${path.module}/container/consumer.tftpl", {
-    image             = local.ecr_consumer
-    cpu               = 512
-    memory            = 1024
-    awslogs_group     = local.svc_consumer_log_group_name
-    region            = var.aws_region
-    project           = var.project
-    env               = var.env
-    debug             = local.debug
-    kafka_bootstrap   = aws_msk_cluster.kafka.bootstrap_brokers_sasl_iam
+    image           = local.ecr_consumer
+    cpu             = 512
+    memory          = 1024
+    awslogs_group   = local.svc_consumer_log_group_name
+    region          = var.aws_region
+    project         = var.project
+    env             = var.env
+    debug           = var.debug
+    kafka_bootstrap = aws_msk_cluster.kafka.bootstrap_brokers_sasl_iam
+    # kafka_bootstrap   = aws_msk_serverless_cluster.kafka.bootstrap_brokers_sasl_iam
     consumer_group_id = local.consumer_group_id
   })
 
@@ -184,7 +163,7 @@ resource "aws_ecs_task_definition" "ecs_task_consumer" {
 }
 
 # #################################
-# ECS: Service (Consumer)
+# ECS: Service
 # #################################
 resource "aws_ecs_service" "ecs_svc_consumer" {
   name    = "${var.project}-${var.env}-service-consumer"
@@ -210,15 +189,4 @@ resource "aws_ecs_service" "ecs_svc_consumer" {
   ]
 }
 
-# #################################
-# Allow Consumer -> MSK (9098)
-# #################################
-resource "aws_security_group_rule" "consumer_to_msk" {
-  type                     = "ingress"
-  security_group_id        = aws_security_group.kafka.id
-  from_port                = 9098
-  to_port                  = 9098
-  protocol                 = "tcp"
-  source_security_group_id = aws_security_group.consumer.id
-  description              = "Allow ECS consumer to reach MSK SASL/IAM"
-}
+

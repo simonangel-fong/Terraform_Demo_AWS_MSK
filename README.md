@@ -1,4 +1,5 @@
-# Terraform_Demo_AWS_MSK
+# Terraform Demo: AWS MSK
+
 Kafka
 
 ```sh

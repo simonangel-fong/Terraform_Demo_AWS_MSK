@@ -11,6 +11,11 @@ variable "env" {
   default = "dev"
 }
 
+variable "debug" {
+  type    = bool
+  default = true
+}
+
 # ##############################
 # AWS
 # ##############################
