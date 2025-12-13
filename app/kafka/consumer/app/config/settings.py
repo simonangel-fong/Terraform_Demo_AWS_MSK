@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import List, Literal
 from urllib.parse import quote_plus
 
 from pydantic import BaseModel, Field
@@ -15,9 +16,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class KafkaSettings(BaseModel):
     """Kafka configuration."""
 
-    bootstrap_servers: str = "broker:9092"
-    client_id: str = "iot-mgnt-telemetry"
-    topic: str = "telemetry"
+    bootstrap_servers: str = Field(default="broker:9092")
+    client_id: str = Field(default="iot-mgnt-telemetry")
+
+    # consumer settings
+    group_id: str = Field(default="telemetry-consumer")
+    auto_offset_reset: Literal["earliest", "latest",
+                               "none"] = Field(default="earliest")
+    enable_auto_commit: bool = Field(default=True)
+
+    # topic(s)
+    topic: str = Field(default="telemetry")
+    topics: List[str] = Field(default_factory=list)
 
 
 # ==============================
@@ -42,6 +52,11 @@ class Settings(BaseSettings):
     def kafka_bootstrap_servers(self) -> str:
         """Kafka bootstrap servers string."""
         return self.kafka.bootstrap_servers
+
+    @property
+    def kafka_topics(self) -> list[str]:
+        """Use kafka.topics if provided, else fall back to single kafka.topic."""
+        return self.kafka.topics or [self.kafka.topic]
 
 # ==============================
 # Settings

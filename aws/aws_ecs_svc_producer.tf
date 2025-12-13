@@ -5,7 +5,7 @@
 # #################################
 locals {
   svc_producer_log_group_name = "/ecs/task/${var.project}-${var.env}-producer"
-  debug                       = var.env == "prod" ? false : true
+  debug                       = true
   ecr_producer                = "${data.aws_caller_identity.current.account_id}.dkr.ecr.${var.aws_region}.amazonaws.com/${var.project}:producer"
 }
 

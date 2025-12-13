@@ -40,6 +40,10 @@ variable "vpc_subnet" {
       az   = "ca-central-1b"
       cidr = "10.0.2.0/24"
     }
+    "subnet-d" = {
+      az   = "ca-central-1d"
+      cidr = "10.0.3.0/24"
+    }
   }
 }
 
